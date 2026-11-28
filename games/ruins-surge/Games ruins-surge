@@ -1,0 +1,1079 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Ruins Surge — 3D-Style Endless Runner</title>
+<style>
+  :root {
+    --bg: #070b12;
+    --panel: rgba(15, 23, 42, 0.92);
+    --border: rgba(148, 163, 184, 0.22);
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --gold: #fbbf24;
+    --cyan: #38bdf8;
+    --emerald: #34d399;
+    --rose: #fb7185;
+  }
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    overflow: hidden;
+    touch-action: none;
+  }
+  #game-wrap {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #05080f;
+  }
+  canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  /* Top HUD */
+  .hud {
+    position: fixed;
+    top: 10px;
+    left: 10px;
+    right: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    z-index: 10;
+    pointer-events: none;
+    flex-wrap: wrap;
+  }
+  .hud-group {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .pill {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    backdrop-filter: blur(8px);
+    border-radius: 999px;
+    padding: 6px 12px;
+    font-size: 12.5px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.35);
+  }
+  .pill.gold { color: var(--gold); }
+  .pill.cyan { color: var(--cyan); }
+  .pill.emerald { color: var(--emerald); }
+
+  .icon-btn {
+    pointer-events: auto;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 999px;
+    padding: 7px 12px;
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .icon-btn:active { transform: scale(0.96); }
+
+  /* Turn Prompt Banner */
+  #turn-banner {
+    position: fixed;
+    top: 58px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(251, 191, 36, 0.16);
+    border: 1px solid var(--gold);
+    color: var(--gold);
+    padding: 6px 14px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 900;
+    letter-spacing: 0.5px;
+    z-index: 12;
+    display: none;
+    pointer-events: none;
+    text-transform: uppercase;
+  }
+
+  /* Zone Shift Banner */
+  #zone-banner {
+    position: fixed;
+    top: 94px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(15, 23, 42, 0.88);
+    border: 1px solid var(--cyan);
+    color: var(--cyan);
+    padding: 5px 14px;
+    border-radius: 8px;
+    font-size: 11.5px;
+    font-weight: 800;
+    z-index: 11;
+    display: none;
+    pointer-events: none;
+  }
+
+  /* Touch / On-Screen Controls */
+  .controls {
+    position: fixed;
+    bottom: 14px;
+    left: 14px;
+    right: 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    z-index: 15;
+    pointer-events: none;
+  }
+  .pad {
+    display: flex;
+    gap: 8px;
+    pointer-events: auto;
+  }
+  .pad-col {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    pointer-events: auto;
+  }
+  .ctrl-btn {
+    width: 56px;
+    height: 52px;
+    border-radius: 14px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-size: 18px;
+    font-weight: 900;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 8px 20px rgba(0,0,0,0.45);
+  }
+  .ctrl-btn:active { background: rgba(56, 189, 248, 0.25); transform: scale(0.95); }
+  .surge-btn {
+    padding: 0 14px;
+    width: auto;
+    font-size: 12px;
+    background: linear-gradient(135deg, #0284c7, #10b981);
+    border: none;
+    color: #fff;
+  }
+  .surge-btn:disabled {
+    opacity: 0.4;
+    filter: grayscale(0.6);
+  }
+
+  /* Overlays (Title, Game Over, Settings) */
+  .overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(5, 8, 15, 0.84);
+    backdrop-filter: blur(6px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    z-index: 30;
+  }
+  .overlay.open { display: flex; }
+  .modal {
+    width: 100%;
+    max-width: 420px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 22px;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.65);
+  }
+  .modal h1, .modal h2 {
+    margin: 0 0 6px;
+    font-size: 22px;
+    font-weight: 900;
+  }
+  .modal p {
+    margin: 0 0 14px;
+    font-size: 12.5px;
+    color: var(--muted);
+    line-height: 1.45;
+  }
+  .primary-btn {
+    width: 100%;
+    border: none;
+    border-radius: 12px;
+    padding: 13px;
+    font-size: 14px;
+    font-weight: 900;
+    background: linear-gradient(135deg, #f59e0b, #ea580c);
+    color: #090d16;
+    cursor: pointer;
+    margin-top: 6px;
+  }
+  .secondary-btn {
+    width: 100%;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 11px;
+    font-size: 13px;
+    font-weight: 800;
+    background: rgba(30, 41, 59, 0.85);
+    color: var(--text);
+    cursor: pointer;
+    margin-top: 8px;
+  }
+
+  .setting-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .setting-row:last-of-type { border-bottom: none; }
+  select, input[type="checkbox"] {
+    cursor: pointer;
+  }
+  select {
+    background: #080d18;
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 12.5px;
+    font-weight: 700;
+  }
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .stat-box {
+    background: #080d18;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 8px;
+    text-align: center;
+  }
+  .stat-box b { display: block; font-size: 16px; color: var(--gold); }
+  .stat-box span { font-size: 11px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div id="game-wrap">
+  <canvas id="c"></canvas>
+
+  <!-- HUD -->
+  <div class="hud">
+    <div class="hud-group">
+      <div class="pill cyan">📏 <span id="hud-dist">0</span>m</div>
+      <div class="pill gold">🪙 <span id="hud-coins">0</span></div>
+      <div class="pill emerald">💎 <span id="hud-surge">0</span>/5</div>
+      <div class="pill" id="hud-zone">🏛️ Causeway</div>
+    </div>
+    <div class="hud-group">
+      <button class="icon-btn" id="open-settings-btn">⚙️ Settings</button>
+    </div>
+  </div>
+
+  <div id="turn-banner">↩️ TURN GATE: SWIPE OR PRESS LEFT / RIGHT!</div>
+  <div id="zone-banner">🌋 ENTERING EMBER CANYON SANCTUM</div>
+
+  <!-- ON-SCREEN CONTROLS -->
+  <div class="controls">
+    <div class="pad">
+      <button class="ctrl-btn" id="btn-left" aria-label="Move or Turn Left">◀</button>
+      <button class="ctrl-btn" id="btn-right" aria-label="Move or Turn Right">▶</button>
+    </div>
+    <div class="pad-col">
+      <button class="ctrl-btn surge-btn" id="btn-surge" disabled>⚡ SURGE</button>
+      <div class="pad">
+        <button class="ctrl-btn" id="btn-jump" aria-label="Jump">▲</button>
+        <button class="ctrl-btn" id="btn-slide" aria-label="Slide">▼</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- START OVERLAY -->
+  <div class="overlay open" id="start-overlay">
+    <div class="modal">
+      <h1>🏃 Ruins Surge</h1>
+      <p>Sprint down ancient ruin paths, vault stone traps, slide under beams, hit turn gates, and survive shifting biomes.</p>
+      <div class="stats-grid">
+        <div class="stat-box"><b id="best-dist">0m</b><span>Best Run</span></div>
+        <div class="stat-box"><b id="best-coins">0</b><span>Best Coins</span></div>
+        <div class="stat-box"><b id="best-zones">1</b><span>Max Zone</span></div>
+      </div>
+      <button class="primary-btn" id="start-btn">▶ START SPRINT</button>
+      <button class="secondary-btn" id="start-settings-btn">⚙️ Game Settings</button>
+    </div>
+  </div>
+
+  <!-- GAME OVER OVERLAY -->
+  <div class="overlay" id="over-overlay">
+    <div class="modal">
+      <h2 id="over-title">💥 Run Ended!</h2>
+      <p id="over-reason">You clipped a ruin obstacle.</p>
+      <div class="stats-grid">
+        <div class="stat-box"><b id="end-dist">0m</b><span>Distance</span></div>
+        <div class="stat-box"><b id="end-coins">0</b><span>Coins</span></div>
+        <div class="stat-box"><b id="end-best">0m</b><span>Best</span></div>
+      </div>
+      <button class="primary-btn" id="retry-btn">🔄 RUN AGAIN</button>
+      <button class="secondary-btn" id="over-settings-btn">⚙️ Settings</button>
+    </div>
+  </div>
+
+  <!-- SETTINGS OVERLAY -->
+  <div class="overlay" id="settings-overlay">
+    <div class="modal">
+      <h2>⚙️ Game Settings</h2>
+      <p>Customize speed, camera feedback, and sound effects.</p>
+
+      <div class="setting-row">
+        <span>Base Speed Preset</span>
+        <select id="opt-speed">
+          <option value="0.85">Chill (0.85x)</option>
+          <option value="1" selected>Standard (1.0x)</option>
+          <option value="1.25">Turbo (1.25x)</option>
+        </select>
+      </div>
+
+      <div class="setting-row">
+        <span>Starting Biome</span>
+        <select id="opt-zone">
+          <option value="0" selected>Sunlit Ancient Causeway</option>
+          <option value="1">Ember Canyon Sanctum</option>
+          <option value="2">Midnight Jade Temple</option>
+        </select>
+      </div>
+
+      <div class="setting-row">
+        <span>Sound Effects</span>
+        <input type="checkbox" id="opt-sound" checked>
+      </div>
+
+      <div class="setting-row">
+        <span>Camera Shake</span>
+        <input type="checkbox" id="opt-shake" checked>
+      </div>
+
+      <button class="primary-btn" id="save-settings-btn">✅ SAVE & CLOSE</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+
+  // Persistent settings & records
+  const store = {
+    get(k, d) {
+      try { const v = localStorage.getItem(k); return v !== null ? JSON.parse(v) : d; } catch (e) { return d; }
+    },
+    set(k, v) {
+      try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {}
+    }
+  };
+
+  const settings = {
+    speedMult: store.get('ruins_speed', 1),
+    startZone: store.get('ruins_start_zone', 0),
+    sound: store.get('ruins_sound', true),
+    shake: store.get('ruins_shake', true)
+  };
+
+  const bests = {
+    dist: store.get('ruins_best_dist', 0),
+    coins: store.get('ruins_best_coins', 0),
+    zones: store.get('ruins_best_zones', 1)
+  };
+
+  // Biomes / Locations that shift during a run
+  const ZONES = [
+    {
+      name: '🏛️ Causeway',
+      banner: '🏛️ SUNLIT ANCIENT CAUSEWAY',
+      skyTop: '#0ea5e9',
+      skyBot: '#fef3c7',
+      pathTop: '#b45309',
+      pathBot: '#78350f',
+      edge: '#fbbf24',
+      pillar: '#92400e',
+      accent: '#fde68a'
+    },
+    {
+      name: '🌋 Ember Canyon',
+      banner: '🌋 EMBER CANYON SANCTUM',
+      skyTop: '#450a0a',
+      skyBot: '#ea580c',
+      pathTop: '#7f1d1d',
+      pathBot: '#450a0a',
+      edge: '#fb7185',
+      pillar: '#581c87',
+      accent: '#fdba74'
+    },
+    {
+      name: '⛩️ Jade Temple',
+      banner: '⛩️ MIDNIGHT JADE TEMPLE',
+      skyTop: '#020617',
+      skyBot: '#0f766e',
+      pathTop: '#115e59',
+      pathBot: '#042f2e',
+      edge: '#34d399',
+      pillar: '#134e4a',
+      accent: '#6ee7b7'
+    }
+  ];
+
+  // Lightweight Web Audio synth FX
+  let audioCtx = null;
+  function playTone(freq, type = 'sine', dur = 0.11, vol = 0.08) {
+    if (!settings.sound) return;
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + dur);
+    } catch (e) {}
+  }
+
+  // Resize canvas cleanly
+  let W = 0, H = 0, dpr = 1;
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = Math.floor(W * dpr);
+    canvas.height = Math.floor(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // Game state
+  const state = {
+    running: false,
+    dist: 0,
+    coins: 0,
+    surgeCharge: 0, // 0 to 5
+    surgeTimer: 0,
+    zoneIdx: settings.startZone,
+    maxZoneReached: 1,
+    speed: 420,
+    turnCurve: 0,      // visual path bend when turning
+    turnFlash: 0,
+    shakeTimer: 0,
+    spawnTimer: 0,
+    turnGateActive: null, // { z, dir: -1 or 1 }
+    player: {
+      lane: 0,        // -1 (left), 0 (center), 1 (right)
+      visualLane: 0,
+      zOffset: 0,     // jump height
+      vz: 0,
+      jumping: false,
+      sliding: false,
+      slideTimer: 0,
+      runCycle: 0
+    },
+    entities: [] // { type: 'low'|'high'|'coin'|'gem'|'pillar', lane, z, collected, hit }
+  };
+
+  function updateBestUI() {
+    document.getElementById('best-dist').textContent = Math.floor(bests.dist) + 'm';
+    document.getElementById('best-coins').textContent = bests.coins;
+    document.getElementById('best-zones').textContent = bests.zones;
+  }
+
+  function showZoneBanner(text) {
+    const el = document.getElementById('zone-banner');
+    el.textContent = text;
+    el.style.display = 'block';
+    clearTimeout(el._t);
+    el._t = setTimeout(() => { el.style.display = 'none'; }, 2000);
+  }
+
+  function resetRun() {
+    state.running = true;
+    state.dist = 0;
+    state.coins = 0;
+    state.surgeCharge = 0;
+    state.surgeTimer = 0;
+    state.zoneIdx = Number(settings.startZone) % ZONES.length;
+    state.maxZoneReached = 1;
+    state.speed = 430 * Number(settings.speedMult);
+    state.turnCurve = 0;
+    state.turnFlash = 0;
+    state.shakeTimer = 0;
+    state.spawnTimer = 0.35;
+    state.turnGateActive = null;
+    state.entities = [];
+
+    state.player.lane = 0;
+    state.player.visualLane = 0;
+    state.player.zOffset = 0;
+    state.player.vz = 0;
+    state.player.jumping = false;
+    state.player.sliding = false;
+    state.player.slideTimer = 0;
+
+    document.getElementById('start-overlay').classList.remove('open');
+    document.getElementById('over-overlay').classList.remove('open');
+    document.getElementById('turn-banner').style.display = 'none';
+    document.getElementById('hud-zone').textContent = ZONES[state.zoneIdx].name;
+    showZoneBanner(ZONES[state.zoneIdx].banner);
+    playTone(520, 'triangle', 0.14, 0.09);
+  }
+
+  function gameOver(reason) {
+    state.running = false;
+    if (settings.shake) state.shakeTimer = 0.35;
+    playTone(130, 'sawtooth', 0.35, 0.12);
+
+    const finalDist = Math.floor(state.dist);
+    if (finalDist > bests.dist) bests.dist = finalDist;
+    if (state.coins > bests.coins) bests.coins = state.coins;
+    if (state.maxZoneReached > bests.zones) bests.zones = state.maxZoneReached;
+
+    store.set('ruins_best_dist', bests.dist);
+    store.set('ruins_best_coins', bests.coins);
+    store.set('ruins_best_zones', bests.zones);
+    updateBestUI();
+
+    document.getElementById('over-reason').textContent = reason;
+    document.getElementById('end-dist').textContent = finalDist + 'm';
+    document.getElementById('end-coins').textContent = state.coins;
+    document.getElementById('end-best').textContent = bests.dist + 'm';
+    document.getElementById('over-overlay').classList.add('open');
+  }
+
+  // Player actions
+  function moveOrTurn(dir) { // dir: -1 left, +1 right
+    if (!state.running) return;
+
+    // If a turn gate is right in front of the runner, execute a Temple-style path turn!
+    if (state.turnGateActive && state.turnGateActive.z < 1.35) {
+      state.turnCurve = dir * 1.0;
+      state.turnFlash = 0.45;
+      state.turnGateActive = null;
+      state.player.lane = 0;
+      document.getElementById('turn-banner').style.display = 'none';
+      playTone(680, 'sine', 0.12, 0.08);
+      return;
+    }
+
+    const nextLane = Math.max(-1, Math.min(1, state.player.lane + dir));
+    if (nextLane !== state.player.lane) {
+      state.player.lane = nextLane;
+      playTone(420 + nextLane * 60, 'sine', 0.06, 0.05);
+    }
+  }
+
+  function jump() {
+    if (!state.running) return;
+    const p = state.player;
+    if (!p.jumping) {
+      p.jumping = true;
+      p.sliding = false;
+      p.slideTimer = 0;
+      p.vz = 13.5;
+      playTone(580, 'triangle', 0.1, 0.07);
+    }
+  }
+
+  function slide() {
+    if (!state.running) return;
+    const p = state.player;
+    if (p.jumping) {
+      p.vz = -18;
+      return;
+    }
+    p.sliding = true;
+    p.slideTimer = 0.55;
+    playTone(260, 'sine', 0.09, 0.06);
+  }
+
+  function activateSurge() {
+    if (!state.running || state.surgeCharge < 5 || state.surgeTimer > 0) return;
+    state.surgeCharge = 0;
+    state.surgeTimer = 4.5;
+    playTone(880, 'sawtooth', 0.22, 0.09);
+  }
+
+  // Spawn patterns along forward depth (z: 1.0 = far horizon, 0.0 = player position)
+  function spawnWave() {
+    const lanes = [-1, 0, 1];
+    const r = Math.random();
+
+    // Every ~280m or so, spawn a Temple-style Turn Gate
+    if (!state.turnGateActive && state.dist > 60 && Math.floor(state.dist) % 140 < 14 && Math.random() < 0.35) {
+      const turnDir = Math.random() < 0.5 ? -1 : 1;
+      state.turnGateActive = { z: 1.0, dir: turnDir };
+      document.getElementById('turn-banner').textContent =
+        turnDir < 0 ? '↩️ TURN LEFT NOW (◀ / SWIPE LEFT)' : '↪️ TURN RIGHT NOW (▶ / SWIPE RIGHT)';
+      document.getElementById('turn-banner').style.display = 'block';
+      return;
+    }
+
+    if (r < 0.38) {
+      // Coin arc / line in a random lane
+      const lane = lanes[Math.floor(Math.random() * 3)];
+      for (let i = 0; i < 3; i++) {
+        state.entities.push({
+          type: 'coin',
+          lane,
+          z: 1.0 + i * 0.09,
+          collected: false
+        });
+      }
+      if (Math.random() < 0.45) {
+        state.entities.push({
+          type: 'gem',
+          lane: lanes[Math.floor(Math.random() * 3)],
+          z: 1.28,
+          collected: false
+        });
+      }
+    } else if (r < 0.72) {
+      // Low barrier to jump over + optional coin above
+      const lane = lanes[Math.floor(Math.random() * 3)];
+      state.entities.push({ type: 'low', lane, z: 1.0, hit: false });
+      state.entities.push({ type: 'coin', lane, z: 1.0, air: true, collected: false });
+    } else {
+      // Overhead beam to slide under
+      const lane = lanes[Math.floor(Math.random() * 3)];
+      state.entities.push({ type: 'high', lane, z: 1.0, hit: false });
+    }
+
+    // Side ruin pillars along path edges for speed sensation
+    state.entities.push({ type: 'pillar', side: -1, z: 1.0 });
+    state.entities.push({ type: 'pillar', side: 1, z: 1.0 });
+  }
+
+  // Perspective projection helper
+  // z = 1.0 is horizon (yHorizon), z = 0.0 is player line (yPlayer)
+  function project(lanePos, z) {
+    const horizonY = H * 0.33;
+    const playerY = H * 0.82;
+    const clampedZ = Math.max(0.02, Math.min(1.0, z));
+    const t = 1 - clampedZ; // 0 at horizon, 1 at player
+    const perspective = Math.pow(t, 1.55);
+
+    const y = horizonY + (playerY - horizonY) * perspective;
+    const roadHalfAtPlayer = Math.min(W * 0.36, 220);
+    const roadHalfAtHorizon = Math.max(24, roadHalfAtPlayer * 0.14);
+    const halfW = roadHalfAtHorizon + (roadHalfAtPlayer - roadHalfAtHorizon) * perspective;
+
+    // Gentle curve bend when turning
+    const curveOffset = state.turnCurve * Math.pow(clampedZ, 1.4) * (W * 0.22);
+    const x = (W * 0.5 + curveOffset) + lanePos * (halfW * 0.66);
+    const scale = 0.18 + perspective * 1.15;
+
+    return { x, y, halfW, scale };
+  }
+
+  // Update loop
+  let lastTime = performance.now();
+  function update(dt) {
+    if (!state.running) return;
+
+    const surgeBoost = state.surgeTimer > 0 ? 1.45 : 1.0;
+    const progression = 1 + Math.min(1.1, state.dist / 900);
+    const effectiveSpeed = state.speed * progression * surgeBoost;
+
+    state.dist += (effectiveSpeed * dt) / 18;
+    state.speed += 3.2 * dt * Number(settings.speedMult);
+
+    // Biome transition every ~220m
+    const nextZone = (Number(settings.startZone) + Math.floor(state.dist / 220)) % ZONES.length;
+    if (nextZone !== state.zoneIdx) {
+      state.zoneIdx = nextZone;
+      state.maxZoneReached = Math.max(state.maxZoneReached, Math.floor(state.dist / 220) + 1);
+      document.getElementById('hud-zone').textContent = ZONES[state.zoneIdx].name;
+      showZoneBanner(ZONES[state.zoneIdx].banner);
+      playTone(740, 'triangle', 0.18, 0.08);
+    }
+
+    if (state.surgeTimer > 0) {
+      state.surgeTimer = Math.max(0, state.surgeTimer - dt);
+    }
+    if (state.turnFlash > 0) {
+      state.turnFlash = Math.max(0, state.turnFlash - dt);
+    }
+    if (state.shakeTimer > 0) {
+      state.shakeTimer = Math.max(0, state.shakeTimer - dt);
+    }
+
+    // Smoothly relax turn curve back to straight path
+    state.turnCurve *= Math.pow(0.08, dt);
+
+    // Player physics
+    const p = state.player;
+    p.visualLane += (p.lane - p.visualLane) * Math.min(1, dt * 16);
+    p.runCycle += dt * (effectiveSpeed / 36);
+
+    if (p.jumping) {
+      p.zOffset += p.vz * dt * 18;
+      p.vz -= 34 * dt;
+      if (p.zOffset <= 0) {
+        p.zOffset = 0;
+        p.vz = 0;
+        p.jumping = false;
+      }
+    }
+
+    if (p.sliding) {
+      p.slideTimer -= dt;
+      if (p.slideTimer <= 0) {
+        p.sliding = false;
+      }
+    }
+
+    // Turn gate progression
+    if (state.turnGateActive) {
+      state.turnGateActive.z -= (effectiveSpeed * dt) / 680;
+      if (state.turnGateActive.z < -0.05) {
+        state.turnGateActive = null;
+        document.getElementById('turn-banner').style.display = 'none';
+        gameOver('Missed a ruin turn gate!');
+        return;
+      }
+    }
+
+    // Spawn entities
+    state.spawnTimer -= dt;
+    if (state.spawnTimer <= 0) {
+      spawnWave();
+      state.spawnTimer = Math.max(0.36, 0.78 - state.dist / 1600) / surgeBoost;
+    }
+
+    // Move & collide entities
+    const zStep = (effectiveSpeed * dt) / 680;
+    const invulnerable = state.surgeTimer > 0;
+
+    for (let i = state.entities.length - 1; i >= 0; i--) {
+      const ent = state.entities[i];
+      ent.z -= zStep;
+
+      // Magnet pull during surge for coins/gems
+      if (invulnerable && (ent.type === 'coin' || ent.type === 'gem') && ent.z < 0.45 && !ent.collected) {
+        ent.lane += (p.lane - ent.lane) * Math.min(1, dt * 12);
+      }
+
+      // Collision band near player (z around 0.05..0.15)
+      if (ent.z <= 0.14 && ent.z >= 0.01) {
+        const sameLane = Math.abs(ent.lane - p.lane) < 0.42;
+
+        if (ent.type === 'coin' && !ent.collected && sameLane) {
+          const hitHeight = ent.air ? p.zOffset > 14 : p.zOffset < 26;
+          if (hitHeight || invulnerable) {
+            ent.collected = true;
+            state.coins += invulnerable ? 2 : 1;
+            playTone(980, 'sine', 0.07, 0.06);
+          }
+        } else if (ent.type === 'gem' && !ent.collected && sameLane) {
+          ent.collected = true;
+          state.surgeCharge = Math.min(5, state.surgeCharge + 1);
+          state.coins += 3;
+          playTone(1180, 'triangle', 0.12, 0.08);
+        } else if (ent.type === 'low' && sameLane && !ent.hit) {
+          if (p.zOffset < 22 && !invulnerable) {
+            ent.hit = true;
+            gameOver('Tripped over a low stone barrier!');
+            return;
+          }
+        } else if (ent.type === 'high' && sameLane && !ent.hit) {
+          if (!p.sliding && p.zOffset < 12 && !invulnerable) {
+            ent.hit = true;
+            gameOver('Hit an overhead ruin beam — slide (▼) to pass!');
+            return;
+          }
+        }
+      }
+
+      if (ent.z < -0.1) {
+        state.entities.splice(i, 1);
+      }
+    }
+
+    // Update HUD
+    document.getElementById('hud-dist').textContent = Math.floor(state.dist);
+    document.getElementById('hud-coins').textContent = state.coins;
+    document.getElementById('hud-surge').textContent = state.surgeTimer > 0 ? 'ON!' : state.surgeCharge;
+    document.getElementById('btn-surge').disabled = !(state.surgeCharge >= 5 && state.surgeTimer <= 0);
+  }
+
+  // Render loop
+  function draw() {
+    const zone = ZONES[state.zoneIdx];
+    ctx.save();
+
+    if (state.shakeTimer > 0 && settings.shake) {
+      const mag = state.shakeTimer * 18;
+      ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+    }
+
+    // Sky gradient
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, H * 0.45);
+    skyGrad.addColorStop(0, zone.skyTop);
+    skyGrad.addColorStop(1, zone.skyBot);
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Lower ground fill
+    ctx.fillStyle = zone.pathBot;
+    ctx.fillRect(0, H * 0.33, W, H * 0.67);
+
+    // Perspective ruin path segments
+    const segments = 24;
+    for (let s = segments; s > 0; s--) {
+      const z1 = s / segments;
+      const z2 = (s - 1) / segments;
+      const p1 = project(0, z1);
+      const p2 = project(0, z2);
+
+      ctx.fillStyle = (s % 2 === 0) ? zone.pathTop : zone.pathBot;
+      ctx.beginPath();
+      ctx.moveTo(p1.x - p1.halfW, p1.y);
+      ctx.lineTo(p1.x + p1.halfW, p1.y);
+      ctx.lineTo(p2.x + p2.halfW, p2.y);
+      ctx.lineTo(p2.x - p2.halfW, p2.y);
+      ctx.closePath();
+      ctx.fill();
+
+      // Glowing ruin trim lines
+      ctx.strokeStyle = zone.edge;
+      ctx.lineWidth = Math.max(1, p2.scale * 2.5);
+      ctx.beginPath();
+      ctx.moveTo(p1.x - p1.halfW, p1.y);
+      ctx.lineTo(p2.x - p2.halfW, p2.y);
+      ctx.moveTo(p1.x + p1.halfW, p1.y);
+      ctx.lineTo(p2.x + p2.halfW, p2.y);
+      ctx.stroke();
+
+      // Lane dividers
+      ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+      ctx.lineWidth = Math.max(1, p2.scale * 1.3);
+      for (const divider of [-0.5, 0.5]) {
+        const d1 = project(divider, z1);
+        const d2 = project(divider, z2);
+        ctx.beginPath();
+        ctx.moveTo(d1.x, d1.y);
+        ctx.lineTo(d2.x, d2.y);
+        ctx.stroke();
+      }
+    }
+
+    // Turn gate visual if active
+    if (state.turnGateActive) {
+      const tg = project(0, state.turnGateActive.z);
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = Math.max(2, tg.scale * 5);
+      ctx.strokeRect(tg.x - tg.halfW, tg.y - tg.scale * 55, tg.halfW * 2, tg.scale * 55);
+    }
+
+    // Sort entities far-to-near for proper depth overlap
+    const sorted = [...state.entities].sort((a, b) => b.z - a.z);
+    for (const ent of sorted) {
+      if (ent.collected) continue;
+
+      if (ent.type === 'pillar') {
+        const pt = project(ent.side * 1.72, ent.z);
+        const pw = 16 * pt.scale;
+        const ph = 68 * pt.scale;
+        ctx.fillStyle = zone.pillar;
+        ctx.fillRect(pt.x - pw / 2, pt.y - ph, pw, ph);
+      } else if (ent.type === 'coin') {
+        const pt = project(ent.lane, ent.z);
+        const lift = ent.air ? 24 * pt.scale : 10 * pt.scale;
+        const r = Math.max(3, 8 * pt.scale);
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y - lift, r, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (ent.type === 'gem') {
+        const pt = project(ent.lane, ent.z);
+        const r = Math.max(4, 10 * pt.scale);
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.moveTo(pt.x, pt.y - 14 * pt.scale - r);
+        ctx.lineTo(pt.x + r, pt.y - 14 * pt.scale);
+        ctx.lineTo(pt.x, pt.y - 14 * pt.scale + r);
+        ctx.lineTo(pt.x - r, pt.y - 14 * pt.scale);
+        ctx.closePath();
+        ctx.fill();
+      } else if (ent.type === 'low') {
+        const pt = project(ent.lane, ent.z);
+        const bw = 34 * pt.scale;
+        const bh = 22 * pt.scale;
+        ctx.fillStyle = '#e11d48';
+        ctx.fillRect(pt.x - bw / 2, pt.y - bh, bw, bh);
+      } else if (ent.type === 'high') {
+        const pt = project(ent.lane, ent.z);
+        const bw = 40 * pt.scale;
+        const beamBottom = pt.y - 24 * pt.scale;
+        const beamTop = pt.y - 54 * pt.scale;
+        ctx.fillStyle = '#f97316';
+        ctx.fillRect(pt.x - bw / 2, beamTop, bw, beamBottom - beamTop);
+      }
+    }
+
+    // Draw runner character
+    const p = state.player;
+    const pp = project(p.visualLane, 0.06);
+    const jumpPx = p.zOffset * 3.2;
+    const baseY = pp.y - jumpPx;
+    const bodyH = p.sliding ? 26 * pp.scale : 46 * pp.scale;
+    const bodyW = p.sliding ? 30 * pp.scale : 22 * pp.scale;
+
+    if (state.surgeTimer > 0) {
+      ctx.strokeStyle = '#34d399';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(pp.x, baseY - bodyH * 0.5, bodyH * 0.72, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Legs animation
+    const stride = Math.sin(p.runCycle) * 10 * pp.scale;
+    ctx.strokeStyle = '#f8fafc';
+    ctx.lineWidth = Math.max(2, 4.5 * pp.scale);
+    ctx.beginPath();
+    ctx.moveTo(pp.x, baseY - bodyH * 0.35);
+    ctx.lineTo(pp.x - stride, baseY);
+    ctx.moveTo(pp.x, baseY - bodyH * 0.35);
+    ctx.lineTo(pp.x + stride, baseY);
+    ctx.stroke();
+
+    // Torso & head
+    ctx.fillStyle = zone.accent;
+    ctx.fillRect(pp.x - bodyW / 2, baseY - bodyH, bodyW, bodyH * 0.68);
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(pp.x, baseY - bodyH - 7 * pp.scale, 8 * pp.scale, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function frame(now) {
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    update(dt);
+    draw();
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  // Input listeners (Keyboard, Buttons, Swipe)
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') moveOrTurn(-1);
+    else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') moveOrTurn(1);
+    else if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W' || e.key === ' ') {
+      e.preventDefault();
+      jump();
+    } else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') {
+      e.preventDefault();
+      slide();
+    } else if (e.key === 'e' || e.key === 'E') {
+      activateSurge();
+    }
+  });
+
+  document.getElementById('btn-left').addEventListener('click', () => moveOrTurn(-1));
+  document.getElementById('btn-right').addEventListener('click', () => moveOrTurn(1));
+  document.getElementById('btn-jump').addEventListener('click', jump);
+  document.getElementById('btn-slide').addEventListener('click', slide);
+  document.getElementById('btn-surge').addEventListener('click', activateSurge);
+
+  let touchStartX = 0, touchStartY = 0;
+  canvas.addEventListener('touchstart', (e) => {
+    if (!e.touches[0]) return;
+    touchStartX = e.touches[0].clientX;
+    touchStartY = e.touches[0].clientY;
+  }, { passive: true });
+
+  canvas.addEventListener('touchend', (e) => {
+    if (!e.changedTouches[0]) return;
+    const dx = e.changedTouches[0].clientX - touchStartX;
+    const dy = e.changedTouches[0].clientY - touchStartY;
+    if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 24) {
+      moveOrTurn(dx < 0 ? -1 : 1);
+    } else if (Math.abs(dy) > 24) {
+      if (dy < 0) jump();
+      else slide();
+    }
+  }, { passive: true });
+
+  // Menus & Settings modal
+  const settingsModal = document.getElementById('settings-overlay');
+  function openSettings() {
+    document.getElementById('opt-speed').value = String(settings.speedMult);
+    document.getElementById('opt-zone').value = String(settings.startZone);
+    document.getElementById('opt-sound').checked = settings.sound;
+    document.getElementById('opt-shake').checked = settings.shake;
+    settingsModal.classList.add('open');
+  }
+
+  document.getElementById('start-btn').addEventListener('click', resetRun);
+  document.getElementById('retry-btn').addEventListener('click', resetRun);
+  document.getElementById('open-settings-btn').addEventListener('click', openSettings);
+  document.getElementById('start-settings-btn').addEventListener('click', openSettings);
+  document.getElementById('over-settings-btn').addEventListener('click', openSettings);
+
+  document.getElementById('save-settings-btn').addEventListener('click', () => {
+    settings.speedMult = Number(document.getElementById('opt-speed').value);
+    settings.startZone = Number(document.getElementById('opt-zone').value);
+    settings.sound = document.getElementById('opt-sound').checked;
+    settings.shake = document.getElementById('opt-shake').checked;
+
+    store.set('ruins_speed', settings.speedMult);
+    store.set('ruins_start_zone', settings.startZone);
+    store.set('ruins_sound', settings.sound);
+    store.set('ruins_shake', settings.shake);
+
+    settingsModal.classList.remove('open');
+  });
+
+  updateBestUI();
+})();
+</script>
+</body>
+</html>
